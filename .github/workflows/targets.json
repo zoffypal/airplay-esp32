@@ -202,5 +202,17 @@
     "target": "esp32s3",
     "sdkconfig": "config/sdkconfig.defaults;config/sdkconfig.defaults.louder-esp32-s3-mini",
     "core": true
+  },
+  {
+  "name": "esp32wrover-pcm5102-a",
+  "target": "esp32",
+  "sdkconfig": "config/sdkconfig.defaults;config/sdkconfig.defaults.bt;config/sdkconfig.defaults.esp32-custom-a",
+  "core": false
+  },
+  {
+  "name": "esp32wrover-pcm5102-b",
+  "target": "esp32",
+  "sdkconfig": "config/sdkconfig.defaults;config/sdkconfig.defaults.bt;config/sdkconfig.defaults.esp32-custom-b",
+  "core": false
   }
 ]
