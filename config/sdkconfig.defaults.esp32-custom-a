@@ -1,1 +1,64 @@
-test
+# Custom board A: ESP32-WROVER-E N16R8 (16MB flash, 8MB PSRAM) + PCM5102A I2S DAC
+# DIY board (Douglas), variant A — AirPlay 2 + Bluetooth A2DP, for iPhone/Mac.
+# Re-created for upstream v0.3.0 / ESP-IDF 6.1 (2026-12-05).
+# Supersedes the fork's Sep 2026 full sdkconfigs
+# (config/sdkconfig.esp32wrover-pcm5102: 4MB flash, partitions-4m.csv) and its
+# build.yml entry, which pointed at a gitignored
+# config/sdkconfig.user.wrover_pcm5102 that was never committed.
+#
+# Usage (ESP-IDF native, v0.3.0 requires ESP-IDF >= 6.1):
+#   idf.py set-target esp32
+#   idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.bt;config/sdkconfig.defaults.esp32-custom-a" build
+# CI target (see .github/workflows/targets.json): esp32wrover-pcm5102-a
+#
+# Board selection: generic ESP32 board with external I2S DAC (PCM5102A needs
+# no I2C control, so no DAC_xxx driver is enabled — plain I2S output is used).
+# NOTE: do NOT enable CONFIG_DAC_PCM51XX — that driver is for the I2C-
+# controlled PCM512x family, not the "dumb" PCM5102A.
+
+CONFIG_BOARD_ESP32_GENERIC=y
+
+# --- 16MB flash (WROVER-E N16R8) ---
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="components/boards/partitions-16m.csv"
+
+# --- PSRAM: auto-detected on ESP32 (WROVER-E N16R8 has 8MB ESP-PSRAM64) ---
+# (ESP-IDF auto-detects PSRAM size at boot; no manual size symbol needed.)
+
+# --- I2S pins for PCM5102A (BCK=26, WS=25, DO=22) ---
+# PCM5102A has an internal PLL, so no master clock (SCK) is needed.
+CONFIG_I2S_SCK_IO=-1
+CONFIG_I2S_BCK_IO=26
+CONFIG_I2S_WS_IO=25
+CONFIG_I2S_DO_IO=22
+CONFIG_SPDIF_DO_IO=-1
+
+# --- No DAC control bus (PCM5102A is a "dumb" I2S DAC) ---
+CONFIG_DAC_I2C_SDA=-1
+CONFIG_DAC_I2C_SCL=-1
+CONFIG_DAC_PDN_GPIO=-1
+
+# --- No display ---
+CONFIG_DISPLAY_ENABLED=n
+
+# --- No wired Ethernet ---
+# (ETH_W5500_ENABLED defaults to n)
+
+# --- No extra GPIOs used ---
+CONFIG_MUTE_GPIO=-1
+CONFIG_JACK_GPIO=-1
+CONFIG_SPKFAULT_GPIO=-1
+CONFIG_BAT_CHANNEL=-1
+CONFIG_LED_STATUS_GPIO=-1
+CONFIG_LED_ERROR_GPIO=-1
+CONFIG_LED_RGB_GPIO=-1
+
+# --- Boot button (GPIO0) as play/pause, harmless on WROVER dev boards ---
+CONFIG_BTN_PLAY_PAUSE_GPIO=0
+
+# --- New in v0.3.0, left at upstream defaults ---
+# CONFIG_SENDSPIN_ENABLE defaults to y (present in flash, off in the web UI
+# until enabled; 6MB app slot has room, unlike the 4MB wrover dev board).
+# CONFIG_SOFTWARE_EQ / CONFIG_USB_AUDIO_SINK default to n; USB audio is
+# S3/S2/P4-only and not applicable to this ESP32 board.
