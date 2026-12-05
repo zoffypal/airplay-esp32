@@ -1,0 +1,16 @@
+{
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        {
+          "offset": 0,
+          "path": "airplay2-receiver-esp32wrover-pcm5102-a.bin"
+        }
+      ]
+    }
+  ],
+  "name": "ESP32 AirPlay 2 Receiver (ESP32-WROVER-E + PCM5102A, custom DIY board A: AirPlay 2 + BT)",
+  "new_install_prompt_erase": true,
+  "version": "latest"
+}
