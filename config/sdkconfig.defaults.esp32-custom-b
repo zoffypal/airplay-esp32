@@ -1,0 +1,113 @@
+# Custom board B: ESP32-WROVER-E N16R8 (16MB flash, 8MB PSRAM) + PCM5102A I2S DAC
+# DIY board (Douglas), variant B — AirPlay 1-only + Bluetooth A2DP, for
+# Windows Apple Music (a RAOP-only sender). Hardware, pins and partition
+# table are identical to variant A; only the AirPlay protocol setup differs.
+#
+# HOW THE v1 MODE IS SELECTED — READ THIS, THERE IS NO COMPILE-TIME SWITCH:
+# Upstream v0.3.0 has NO Kconfig option for AirPlay 1-only. The "AirPlay
+# Protocol" menu in main/Kconfig.projbuild holds only timing thresholds and
+# cover art. The mode is a runtime NVS setting (main/settings.c):
+# namespace "airplay", key "ap_v1" (u8), default 0 (= v2) when absent,
+# exposed in the web UI as Configuration -> AirPlay -> Mode
+# ("Multi-room (v2)" / "Legacy (v1)", POST /api/airplay/mode {v1:bool}),
+# applied at boot (mDNS records and the RTSP listener are built at startup).
+# So board B is distinguished in TWO build/flash-time ways, not by a flag:
+#   1. CONFIG_AIRPLAY_RT_TIMING_THRESHOLD_MS=100 below (Kconfig default 50).
+#      v1 uses unbuffered realtime ALAC over UDP with almost no jitter
+#      buffer; docs/troubleshooting.md explicitly recommends raising this
+#      threshold if AirPlay 1 / realtime playback drops out.
+#   2. A pre-seeded NVS partition image (nvs-0x9000.bin, shipped with the
+#      board-B flash set and included in its merged image) containing
+#      ap_v1=1, so the device boots straight into v1 mode with no web-UI
+#      step. The firmware reads it in settings_init() at boot, before
+#      mDNS/RTSP start (main/main.c: app_main -> settings_init ->
+#      start_airplay_services). WiFi provisioning writes other keys into
+#      the same namespace with nvs_set_* (no namespace erase), so the
+#      pre-seeded key survives first-boot provisioning. Switching back to
+#      v2 remains possible from the web UI (takes a restart).
+#
+# WHAT v1 MODE DOES (docs/features/airplay-tuning.md "Forcing AirPlay v1",
+# main/network/mdns_airplay.c, main/rtsp/rtsp_handlers.c:45,
+# main/rtsp/rtsp_server.c:86):
+#   - No _airplay._tcp service at all; classic shairport-sync-style
+#     _raop._tcp TXT record only (am=AirPort4,107, vs=105.1).
+#   - RTSP on port 5000 instead of 7000; Server: AirTunes/105.1.
+#   - Features mask 0x5C4A00 (pairing/encryption bits stripped) vs
+#     0x1C340405C4A00 in v2; ALAC realtime only, no buffered AAC path.
+#   - Loses: HomeKit pairing, encrypted transport, multi-room sync.
+#     Gains: DACP headers (hardware buttons work), and Apple Music for
+#     Windows accepts the device — it is RAOP-only and refuses any device
+#     advertising _airplay._tcp ("not compatible with this version of
+#     AMPLibraryAgent"). Upstream states there is no setting that keeps
+#     both senders happy; it is a real either/or.
+#
+# CAVEAT: docs/troubleshooting.md also says "Apple Music on Windows is not
+# supported as a sender", so board B is best-effort following the
+# airplay-tuning.md v1 rationale — it still needs a real Windows test,
+# which has not been done. Bluetooth A2DP is unchanged (same .bt layer).
+#
+# Usage (ESP-IDF native, v0.3.0 requires ESP-IDF >= 6.1):
+#   idf.py set-target esp32
+#   idf.py -DSDKCONFIG_DEFAULTS="config/sdkconfig.defaults;config/sdkconfig.defaults.bt;config/sdkconfig.defaults.esp32-custom-b" build
+# CI target (see .github/workflows/targets.json): esp32wrover-pcm5102-b
+#
+# Board selection: generic ESP32 board with external I2S DAC (PCM5102A needs
+# no I2C control, so no DAC_xxx driver is enabled — plain I2S output is used).
+# NOTE: do NOT enable CONFIG_DAC_PCM51XX — that driver is for the I2C-
+# controlled PCM512x family, not the "dumb" PCM5102A.
+
+CONFIG_BOARD_ESP32_GENERIC=y
+
+# --- 16MB flash (WROVER-E N16R8) ---
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="components/boards/partitions-16m.csv"
+
+# --- PSRAM: auto-detected on ESP32 (WROVER-E N16R8 has 8MB ESP-PSRAM64) ---
+# (ESP-IDF auto-detects PSRAM size at boot; no manual size symbol needed.)
+
+# --- I2S pins for PCM5102A (BCK=26, WS=25, DO=22) ---
+# PCM5102A has an internal PLL, so no master clock (SCK) is needed.
+CONFIG_I2S_SCK_IO=-1
+CONFIG_I2S_BCK_IO=26
+CONFIG_I2S_WS_IO=25
+CONFIG_I2S_DO_IO=22
+CONFIG_SPDIF_DO_IO=-1
+
+# --- No DAC control bus (PCM5102A is a "dumb" I2S DAC) ---
+CONFIG_DAC_I2C_SDA=-1
+CONFIG_DAC_I2C_SCL=-1
+CONFIG_DAC_PDN_GPIO=-1
+
+# --- No display ---
+CONFIG_DISPLAY_ENABLED=n
+
+# --- No wired Ethernet ---
+# (ETH_W5500_ENABLED defaults to n)
+
+# --- No extra GPIOs used ---
+CONFIG_MUTE_GPIO=-1
+CONFIG_JACK_GPIO=-1
+CONFIG_SPKFAULT_GPIO=-1
+CONFIG_BAT_CHANNEL=-1
+CONFIG_LED_STATUS_GPIO=-1
+CONFIG_LED_ERROR_GPIO=-1
+CONFIG_LED_RGB_GPIO=-1
+
+# --- Boot button (GPIO0) as play/pause, harmless on WROVER dev boards ---
+CONFIG_BTN_PLAY_PAUSE_GPIO=0
+
+# --- AirPlay 1 realtime tuning (the one compile-time v1 difference) ---
+# Unbuffered realtime ALAC (type 96) has almost no jitter buffer; the
+# upstream default of 50 ms can drop out on scheduling hiccups. 100 ms
+# trades slightly looser sync for resilience, per docs/troubleshooting.md.
+# The buffered-stream threshold (CONFIG_AIRPLAY_TIMING_THRESHOLD_MS) is
+# left at default — it only applies to buffered AirPlay 2 (AAC), which
+# v1 mode never uses.
+CONFIG_AIRPLAY_RT_TIMING_THRESHOLD_MS=100
+
+# --- New in v0.3.0, left at upstream defaults ---
+# CONFIG_SENDSPIN_ENABLE defaults to y (present in flash, off in the web UI
+# until enabled; 6MB app slot has room, unlike the 4MB wrover dev board).
+# CONFIG_SOFTWARE_EQ / CONFIG_USB_AUDIO_SINK default to n; USB audio is
+# S3/S2/P4-only and not applicable to this ESP32 board.
